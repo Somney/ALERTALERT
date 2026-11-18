@@ -39,36 +39,54 @@ import com.alertalert.ps5.data.CustomUrl
 import com.alertalert.ps5.data.Settings
 import com.alertalert.ps5.model.Fulfillment
 import com.alertalert.ps5.model.Ps5Model
+import com.alertalert.ps5.model.Region
 import com.alertalert.ps5.model.Snapshot
 import com.alertalert.ps5.model.SourceState
 import com.alertalert.ps5.sources.ProductPageSource
 import com.alertalert.ps5.sources.StockSource
 
 /** Retailers without a built-in checker: open their search, then tap "Watch this page". */
-val FIND_LINKS = listOf(
-    "Staples" to "https://www.staples.ca/search?query=playstation%205%20console",
-    "Costco" to "https://www.costco.ca/s?keyword=playstation%205",
-    "EB Games" to "https://www.gamestop.ca/SearchResult/QuickSearch?q=playstation%205%20console",
-    "Canadian Tire" to "https://www.canadiantire.ca/en/search-results.html?q=playstation%205%20console",
-    "Toys R Us" to "https://www.toysrus.ca/en/search?q=playstation%205%20console",
-    "PlayStation Direct" to "https://direct.playstation.com/en-ca/buy-consoles",
-    "Superstore" to "https://www.realcanadiansuperstore.ca/search?search-bar=playstation%205",
-)
+fun findLinks(region: Region): List<Pair<String, String>> = when (region) {
+    Region.CA -> listOf(
+        "Staples" to "https://www.staples.ca/search?query=playstation%205%20console",
+        "Costco" to "https://www.costco.ca/s?keyword=playstation%205",
+        "EB Games" to "https://www.gamestop.ca/SearchResult/QuickSearch?q=playstation%205%20console",
+        "Canadian Tire" to "https://www.canadiantire.ca/en/search-results.html?q=playstation%205%20console",
+        "Toys R Us" to "https://www.toysrus.ca/en/search?q=playstation%205%20console",
+        "PlayStation Direct" to "https://direct.playstation.com/en-ca/buy-consoles",
+        "Superstore" to "https://www.realcanadiansuperstore.ca/search?search-bar=playstation%205",
+    )
+    Region.US -> listOf(
+        "Target" to "https://www.target.com/s?searchTerm=playstation+5+console",
+        "Best Buy" to "https://www.bestbuy.com/site/searchpage.jsp?st=playstation+5+console",
+        "GameStop" to "https://www.gamestop.com/search/?q=playstation+5+console",
+        "Costco" to "https://www.costco.com/s?keyword=playstation+5",
+        "Sam's Club" to "https://www.samsclub.com/s/playstation%205",
+        "Newegg" to "https://www.newegg.com/p/pl?d=playstation+5+console",
+        "PlayStation Direct" to "https://direct.playstation.com/en-us/buy-consoles",
+    )
+}
 
-private val BROWSER_HOME = mapOf(
-    "bestbuy" to "https://www.bestbuy.ca/en-ca/search?search=playstation+5+console",
-    "walmart" to "https://www.walmart.ca/en/search?q=playstation+5+console",
-    "amazon" to "https://www.amazon.ca/dp/B0CL7RQRY9",
-    "nowinstock" to "https://www.nowinstock.net/ca/videogaming/consoles/sonyps5/",
-)
+private fun browserHome(id: String, region: Region): String? = when (id) {
+    "bestbuy" -> "https://www.bestbuy.ca/en-ca/search?search=playstation+5+console"
+    "walmart" -> region.walmartSearchUrl
+    "amazon" -> "https://${region.amazonDomain}/dp/${region.amazonAsins.keys.first()}"
+    "nowinstock" -> region.nowInStockUrl
+    else -> null
+}
 
-private val SOURCE_HELP = mapOf(
-    "bestbuy" to "Delivery + pickup at every Best Buy / Best Buy Express within your radius. Finds new PS5 SKUs automatically.",
-    "walmart" to "Delivery + pickup. Only counts items sold by Walmart itself. To check a Hamilton store, open Walmart below and pick your store.",
-    "amazon" to "Delivery only. Only counts when Amazon.ca itself is the seller.",
-    "pages" to "Product pages you added (Staples, Costco, EB Games...).",
-    "nowinstock" to "Backup tracker run from NowInStock's servers. Online stock only; prices may not be shown.",
-)
+private fun sourceHelp(id: String, region: Region): String? = when (id) {
+    "bestbuy" -> "Delivery + pickup at every Best Buy / Best Buy Express within your radius. Finds new PS5 SKUs automatically."
+    "walmart" -> "Delivery + pickup. Only counts items sold by Walmart itself. To check your local store, open Walmart below and pick your store."
+    "amazon" -> "Delivery only. Only counts when Amazon itself is the seller."
+    "pages" -> "Product pages you added (" + findLinks(region).take(3).joinToString(", ") { it.first } + "…)."
+    "nowinstock" -> if (region == Region.US) {
+        "Backup tracker run from NowInStock's servers: Best Buy, Amazon, Newegg, Sam's Club, Walmart. Online stock only."
+    } else {
+        "Backup tracker run from NowInStock's servers. Online stock only; prices may not be shown."
+    }
+    else -> null
+}
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -83,6 +101,12 @@ fun SourcesScreen(
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
+        item(key = "region") {
+            Text(
+                "Stores for ${settings.region.label}, picked from your location (${settings.place}).",
+                style = MaterialTheme.typography.bodySmall,
+            )
+        }
         sources.forEach { src ->
             item(key = src.id) {
                 val status = snapshot.statuses.firstOrNull { it.sourceId == src.id }
@@ -98,7 +122,7 @@ fun SourcesScreen(
                                 },
                             )
                         }
-                        SOURCE_HELP[src.id]?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+                        sourceHelp(src.id, settings.region)?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
                         if (status != null) {
                             val color = when (status.state) {
                                 SourceState.OK -> goodColor()
@@ -116,7 +140,7 @@ fun SourcesScreen(
                                 color = color, style = MaterialTheme.typography.bodySmall,
                             )
                         }
-                        BROWSER_HOME[src.id]?.let { url ->
+                        browserHome(src.id, settings.region)?.let { url ->
                             TextButton(onClick = { openInApp(url) }, contentPadding = PaddingValues(0.dp)) {
                                 Text(if (src.id == "walmart") "Open Walmart (pick store / clear bot check)" else "Open in app browser")
                             }
@@ -137,7 +161,7 @@ fun SourcesScreen(
                         style = MaterialTheme.typography.bodySmall,
                     )
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        FIND_LINKS.forEach { (name, url) ->
+                        findLinks(settings.region).forEach { (name, url) ->
                             AssistChip(onClick = { openInApp(url) }, label = { Text(name) })
                         }
                     }

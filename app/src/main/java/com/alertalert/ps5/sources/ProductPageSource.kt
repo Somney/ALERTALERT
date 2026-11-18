@@ -11,8 +11,8 @@ import org.jsoup.Jsoup
 import java.net.URI
 
 /**
- * Any retailer product page you add (Staples, Costco, EB Games, Canadian Tire, Toys R Us,
- * PlayStation Direct, Superstore...). Reads the schema.org product data most retail pages embed
+ * Any retailer product page you add (Target, GameStop, Costco, Staples, EB Games, Canadian Tire,
+ * PlayStation Direct...). Reads the schema.org product data most retail pages embed
  * for Google, and falls back to Add-to-cart / Sold-out text.
  */
 class ProductPageSource(private val http: Fetcher) : StockSource {
@@ -46,7 +46,11 @@ class ProductPageSource(private val http: Fetcher) : StockSource {
             "direct.playstation.com" to "PlayStation Direct", "realcanadiansuperstore.ca" to "Superstore",
             "amazon.ca" to "Amazon.ca", "walmart.ca" to "Walmart", "bestbuy.ca" to "Best Buy",
             "memoryexpress.com" to "Memory Express", "thesource.ca" to "The Source",
-            "londondrugs.com" to "London Drugs", "visions.ca" to "Visions", "giantTiger.com" to "Giant Tiger",
+            "londondrugs.com" to "London Drugs", "visions.ca" to "Visions", "gianttiger.com" to "Giant Tiger",
+            "target.com" to "Target", "bestbuy.com" to "Best Buy", "gamestop.com" to "GameStop",
+            "costco.com" to "Costco", "samsclub.com" to "Sam's Club", "newegg.com" to "Newegg",
+            "newegg.ca" to "Newegg", "amazon.com" to "Amazon", "walmart.com" to "Walmart",
+            "bjs.com" to "BJ's", "kohls.com" to "Kohl's", "meijer.com" to "Meijer", "dell.com" to "Dell",
         )
 
         fun retailerFor(url: String): String {

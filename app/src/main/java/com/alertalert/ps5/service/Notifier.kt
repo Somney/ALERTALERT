@@ -58,16 +58,23 @@ object Notifier {
         )
     }
 
+    /** Set from settings so distances show in miles for US users. */
+    @Volatile var useMiles: Boolean = false
+
+    fun distance(km: Double): String =
+        if (useMiles) String.format(java.util.Locale.US, "%.1f mi", km / 1.609) else String.format(java.util.Locale.US, "%.1f km", km)
+
     fun describe(o: Offer): String {
         val where = when (o.fulfillment) {
             Fulfillment.DELIVERY -> "Delivery"
             Fulfillment.PICKUP -> "Pickup at ${o.locationName ?: "store"}" +
-                (o.distanceKm?.let { " (%.1f km)".format(it) } ?: "")
+                (o.distanceKm?.let { " (${distance(it)})" } ?: "")
         }
         return "${o.retailer} · $where · ${price(o.price)}"
     }
 
     fun restock(context: Context, offers: List<Offer>, settings: Settings) {
+        useMiles = settings.region.usesMiles
         if (!canPost(context)) return
         val nm = NotificationManagerCompat.from(context)
         // One notification per product+retailer, pickup stores merged together.
@@ -103,14 +110,13 @@ object Notifier {
         }
     }
 
-    fun test(context: Context) {
-        val s = Settings()
+    fun test(context: Context, s: Settings) {
         restock(
             context,
             listOf(
-                Offer("test", "Best Buy", "test", "PlayStation 5 Pro Console (test alert)", com.alertalert.ps5.model.Ps5Model.PRO,
-                    Fulfillment.PICKUP, true, 1099.99, true, "https://www.bestbuy.ca/en-ca/product/19492009",
-                    locationId = "166", locationName = "Best Buy Express Lime Ridge Mall", distanceKm = 4.3),
+                Offer("test", "Walmart", "test", "PlayStation 5 Pro Console (test alert)", com.alertalert.ps5.model.Ps5Model.PRO,
+                    Fulfillment.PICKUP, true, s.msrpPro, true, s.region.walmartSearchUrl,
+                    locationId = "test", locationName = "Walmart near ${s.place.ifEmpty { "you" }}", distanceKm = null),
             ),
             s,
         )

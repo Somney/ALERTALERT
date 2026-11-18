@@ -5,6 +5,7 @@ import com.alertalert.ps5.model.Fulfillment
 import com.alertalert.ps5.model.Offer
 import com.alertalert.ps5.model.ProductClassifier
 import com.alertalert.ps5.model.Ps5Model
+import com.alertalert.ps5.model.Region
 import com.alertalert.ps5.net.Fetcher
 import org.json.JSONObject
 import java.net.URLEncoder
@@ -17,7 +18,8 @@ import java.net.URLEncoder
  */
 class BestBuySource(private val http: Fetcher) : StockSource {
     override val id = "bestbuy"
-    override val name = "Best Buy"
+    override val name = "Best Buy Canada"
+    override val regions = setOf(Region.CA)
 
     data class Product(val sku: String, val name: String, val model: Ps5Model, val price: Double?, val url: String)
     data class Store(val id: String, val name: String, val city: String, val distanceKm: Double)

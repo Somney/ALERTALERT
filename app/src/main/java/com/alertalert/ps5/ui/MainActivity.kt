@@ -36,6 +36,10 @@ import com.alertalert.ps5.data.CustomUrl
 import com.alertalert.ps5.data.Settings
 import com.alertalert.ps5.data.SettingsStore
 import com.alertalert.ps5.engine.Monitor
+import com.alertalert.ps5.model.Region
+import com.alertalert.ps5.net.AndroidFetcher
+import com.alertalert.ps5.net.LocationLookup
+import com.alertalert.ps5.service.Notifier
 import com.alertalert.ps5.service.MonitorService
 import com.alertalert.ps5.sources.ProductPageSource
 import kotlinx.coroutines.launch
@@ -51,12 +55,19 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         store = SettingsStore(this)
         settings = store.load()
+        Notifier.useMiles = settings.region.usesMiles
         Monitor.init(this)
         handleShare(intent)
         if (Build.VERSION.SDK_INT >= 33) notifPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
 
         setContent {
             AppTheme {
+                if (!settings.onboarded) {
+                    Scaffold { pad ->
+                        Box(Modifier.padding(pad)) { OnboardingScreen(onDone = ::applyLocation) }
+                    }
+                    return@AppTheme
+                }
                 val snapshot by Monitor.snapshot.collectAsStateWithLifecycle()
                 val checking by Monitor.checking.collectAsStateWithLifecycle()
                 val scope = rememberCoroutineScope()
@@ -64,7 +75,7 @@ class MainActivity : ComponentActivity() {
                 val tabs = listOf("Stock" to Icons.Default.Home, "Sources" to Icons.AutoMirrored.Filled.List, "Settings" to Icons.Default.Settings)
 
                 Scaffold(
-                    topBar = { TopAppBar(title = { Text("PS5 Restock · Hamilton") }) },
+                    topBar = { TopAppBar(title = { Text("PS5 Restock · ${settings.place}") }) },
                     bottomBar = {
                         NavigationBar {
                             tabs.forEachIndexed { i, (label, icon) ->
@@ -95,6 +106,7 @@ class MainActivity : ComponentActivity() {
                             )
                             else -> SettingsScreen(
                                 settings = settings, onSettings = ::updateSettings,
+                                onLocation = ::applyLocation,
                                 requestNotifications = {
                                     if (Build.VERSION.SDK_INT >= 33) notifPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
                                 },
@@ -114,6 +126,22 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         handleShare(intent)
+    }
+
+    /**
+     * Sets the user's location from a postal code / ZIP. Returns an error message, or null on
+     * success. Changing country switches stores and base prices to that country's.
+     */
+    private suspend fun applyLocation(code: String): String? {
+        val region = Region.detect(code) ?: return "Enter a Canadian postal code (A1A 1A1) or a US ZIP (12345)"
+        val place = LocationLookup.lookup(AndroidFetcher(this), region, code)
+        val old = store.load()
+        val next = old.withLocation(code, place?.label ?: prettyPostal(Region.normalize(code)))
+        store.save(next)
+        if (next.postalCode != old.postalCode || next.region != old.region) Monitor.reset(this)
+        settings = store.load()
+        Notifier.useMiles = settings.region.usesMiles
+        return null
     }
 
     private fun updateSettings(next: Settings) {

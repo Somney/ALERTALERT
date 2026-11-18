@@ -62,7 +62,7 @@ object Summary {
         if (good.isNotEmpty()) {
             val names = good.distinctBy { it.locationId }.joinToString(", ") { o ->
                 (o.locationName ?: "Store").removePrefix("Best Buy Express ").removePrefix("Best Buy ") +
-                    (o.distanceKm?.let { " (%.1f km)".format(it) } ?: "")
+                    (o.distanceKm?.let { " (${Notifier.distance(it)})" } ?: "")
             }
             return Cell("In stock: $names", AlertPolicy.verdict(good.first(), s), good.first().url)
         }

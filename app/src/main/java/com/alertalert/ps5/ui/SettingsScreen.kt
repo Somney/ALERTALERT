@@ -32,14 +32,28 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.alertalert.ps5.data.Settings
 import com.alertalert.ps5.data.SettingsStore
+import com.alertalert.ps5.model.Region
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
 import com.alertalert.ps5.service.Notifier
 
 @SuppressLint("BatteryLife")
 @Composable
-fun SettingsScreen(settings: Settings, onSettings: (Settings) -> Unit, requestNotifications: () -> Unit) {
+fun SettingsScreen(
+    settings: Settings,
+    onSettings: (Settings) -> Unit,
+    onLocation: suspend (String) -> String?,
+    requestNotifications: () -> Unit,
+) {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val miles = settings.region.usesMiles
+    val currency = if (settings.region == Region.US) "USD" else "CAD"
     var postal by remember(settings.postalCode) { mutableStateOf(prettyPostal(settings.postalCode)) }
-    var radius by remember(settings.radiusKm) { mutableStateOf(fmt(settings.radiusKm)) }
+    var locError by remember { mutableStateOf<String?>(null) }
+    var radius by remember(settings.radiusKm, miles) {
+        mutableStateOf(fmt(if (miles) settings.radiusKm / KM_PER_MI else settings.radiusKm))
+    }
     var interval by remember(settings.intervalSec) { mutableStateOf(settings.intervalSec.toString()) }
     var digital by remember(settings.msrpDigital) { mutableStateOf(fmt(settings.msrpDigital)) }
     var disc by remember(settings.msrpDisc) { mutableStateOf(fmt(settings.msrpDisc)) }
@@ -54,12 +68,19 @@ fun SettingsScreen(settings: Settings, onSettings: (Settings) -> Unit, requestNo
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Section("Location") {
-            Field("Postal code", postal, { postal = it })
-            Field("Pickup radius (km)", radius, { radius = it }, number = true)
-            Text("15 km from downtown Hamilton covers Jackson Square, Lime Ridge, Ancaster, Stoney Creek, Burlington and the airport kiosk.",
-                style = MaterialTheme.typography.bodySmall)
+            Text("${settings.place} · ${settings.region.label}", style = MaterialTheme.typography.bodyMedium)
+            Field("Postal code or ZIP", postal, { postal = it; locError = null })
+            locError?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
+            OutlinedButton(onClick = {
+                scope.launch { locError = onLocation(postal) }
+            }) { Text("Change location") }
+            Text(
+                "Moving to another country switches the stores and base prices to that country's.",
+                style = MaterialTheme.typography.bodySmall,
+            )
+            Field(if (miles) "Pickup radius (miles)" else "Pickup radius (km)", radius, { radius = it }, number = true)
         }
-        Section("Base retail prices (CAD)") {
+        Section("Base retail prices ($currency)") {
             Field("PS5 Digital", digital, { digital = it }, number = true)
             Field("PS5 Disc", disc, { disc = it }, number = true)
             Field("PS5 Pro", pro, { pro = it }, number = true)
@@ -79,8 +100,7 @@ fun SettingsScreen(settings: Settings, onSettings: (Settings) -> Unit, requestNo
         Button(onClick = {
             onSettings(
                 settings.copy(
-                    postalCode = postal.uppercase().replace(" ", "").ifEmpty { settings.postalCode },
-                    radiusKm = radius.toDoubleOrNull() ?: settings.radiusKm,
+                    radiusKm = radius.toDoubleOrNull()?.let { if (miles) it * KM_PER_MI else it } ?: settings.radiusKm,
                     intervalSec = (interval.toIntOrNull() ?: settings.intervalSec).coerceAtLeast(SettingsStore.MIN_INTERVAL),
                     msrpDigital = digital.toDoubleOrNull() ?: settings.msrpDigital,
                     msrpDisc = disc.toDoubleOrNull() ?: settings.msrpDisc,
@@ -117,7 +137,7 @@ fun SettingsScreen(settings: Settings, onSettings: (Settings) -> Unit, requestNo
                     )
                 }
             }) { Text("Alert sound & Do Not Disturb") }
-            OutlinedButton(onClick = { Notifier.test(context) }) { Text("Send a test alert") }
+            OutlinedButton(onClick = { Notifier.test(context, settings) }) { Text("Send a test alert") }
         }
     }
 }
@@ -148,5 +168,7 @@ private fun Toggle(label: String, value: Boolean, onChange: (Boolean) -> Unit) {
         Switch(checked = value, onCheckedChange = onChange)
     }
 }
+
+private const val KM_PER_MI = 1.609344
 
 private fun fmt(d: Double): String = if (d % 1.0 == 0.0) d.toInt().toString() else String.format(java.util.Locale.US, "%.2f", d)

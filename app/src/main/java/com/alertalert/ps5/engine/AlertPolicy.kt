@@ -30,7 +30,7 @@ object AlertPolicy {
 
     /** True when this offer should fire an alert. */
     fun isHit(o: Offer, s: Settings): Boolean {
-        if (!wanted(o, s)) return false
+        if (!s.onboarded || !wanted(o, s)) return false
         return when (verdict(o, s)) {
             Verdict.BUY -> true
             Verdict.PRICE_UNKNOWN -> s.alertUnknownPrice

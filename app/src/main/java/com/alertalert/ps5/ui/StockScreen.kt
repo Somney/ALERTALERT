@@ -72,7 +72,7 @@ fun StockScreen(
                 FilterChip(
                     selected = settings.wantPickup,
                     onClick = { onSettings(settings.copy(wantPickup = !settings.wantPickup)) },
-                    label = { Text("Pickup near ${prettyPostal(settings.postalCode)}") },
+                    label = { Text("Pickup near ${settings.place}") },
                 )
             }
         }

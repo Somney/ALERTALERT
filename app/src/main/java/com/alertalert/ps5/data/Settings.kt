@@ -3,6 +3,7 @@ package com.alertalert.ps5.data
 import android.content.Context
 import com.alertalert.ps5.model.Fulfillment
 import com.alertalert.ps5.model.Ps5Model
+import com.alertalert.ps5.model.Region
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -14,14 +15,19 @@ data class CustomUrl(
 )
 
 data class Settings(
-    /** Hamilton, ON (downtown). Used for Best Buy store lookup and delivery. */
-    val postalCode: String = "L8P4R5",
+    /** False until the user has entered where they are. */
+    val onboarded: Boolean = false,
+    val region: Region = Region.CA,
+    /** Postal code (Canada) or ZIP (US). Used for store pickup lookup and delivery. */
+    val postalCode: String = "",
+    /** "Hamilton, ON" or "Austin, TX", for display. */
+    val locationLabel: String = "",
     val radiusKm: Double = 15.0,
     val intervalSec: Int = 45,
-    /** Canadian base retail prices, Nov 2026 (Best Buy / Sony list price). */
-    val msrpDigital: Double = 749.99,
-    val msrpDisc: Double = 819.99,
-    val msrpPro: Double = 1099.99,
+    /** Base retail prices; default to the region's list prices. */
+    val msrpDigital: Double = Region.CA.msrpDigital,
+    val msrpDisc: Double = Region.CA.msrpDisc,
+    val msrpPro: Double = Region.CA.msrpPro,
     /** Extra allowed over base price for official Sony bundles (e.g. game bundles). */
     val bundleAllowance: Double = 75.0,
     val wantDelivery: Boolean = true,
@@ -30,7 +36,7 @@ data class Settings(
     /** Alert when a source says "in stock" but gives no price (NowInStock, some product pages). */
     val alertUnknownPrice: Boolean = true,
     val disabledSources: Set<String> = emptySet(),
-    val amazonAsins: List<String> = DEFAULT_ASINS,
+    val amazonAsins: List<String> = Region.CA.amazonAsins.keys.toList(),
     val customUrls: List<CustomUrl> = emptyList(),
     val monitoring: Boolean = false,
 ) {
@@ -42,9 +48,23 @@ data class Settings(
 
     fun ceiling(model: Ps5Model): Double = msrp(model) + bundleAllowance
 
-    companion object {
-        /** Amazon.ca ASINs: PS5 Slim Digital, PS5 Slim Disc, PS5 Pro. */
-        val DEFAULT_ASINS = listOf("B0CL7NKBBL", "B0CL7RQRY9", "B0DGYL8TDZ")
+    val place: String get() = locationLabel.ifEmpty { postalCode }
+
+    /**
+     * Moves to a new location. Switching country also switches stores, base prices and Amazon
+     * products to that country's defaults; staying in the same country keeps your edits.
+     */
+    fun withLocation(code: String, label: String): Settings {
+        val r = Region.detect(code) ?: return this
+        val base = copy(onboarded = true, postalCode = Region.normalize(code), locationLabel = label, region = r)
+        if (r == region && onboarded) return base
+        return base.copy(
+            msrpDigital = r.msrpDigital, msrpDisc = r.msrpDisc, msrpPro = r.msrpPro,
+            amazonAsins = r.amazonAsins.keys.toList(),
+            // Typical "nearby" for each country: 15 km in Canada, 25 miles in the US.
+            radiusKm = if (r.usesMiles) 40.0 else 15.0,
+            customUrls = if (r == region) customUrls else emptyList(),
+        )
     }
 }
 
@@ -52,9 +72,18 @@ class SettingsStore(context: Context) {
     private val prefs = context.applicationContext.getSharedPreferences("settings", Context.MODE_PRIVATE)
 
     fun load(): Settings {
-        val d = Settings()
+        val region = runCatching { Region.valueOf(prefs.getString("region", "CA")!!) }.getOrDefault(Region.CA)
+        val d = Settings(region = region).let {
+            it.copy(msrpDigital = region.msrpDigital, msrpDisc = region.msrpDisc, msrpPro = region.msrpPro,
+                amazonAsins = region.amazonAsins.keys.toList())
+        }
+        // Installs from before multi-region were set up for Hamilton, ON.
+        val legacy = !prefs.contains("onboarded") && prefs.contains("postalCode")
         return Settings(
+            onboarded = prefs.getBoolean("onboarded", legacy),
+            region = region,
             postalCode = prefs.getString("postalCode", d.postalCode) ?: d.postalCode,
+            locationLabel = prefs.getString("locationLabel", if (legacy) "Hamilton, ON" else "") ?: "",
             radiusKm = prefs.getFloat("radiusKm", d.radiusKm.toFloat()).toDouble(),
             intervalSec = prefs.getInt("intervalSec", d.intervalSec),
             msrpDigital = prefs.getFloat("msrpDigital", d.msrpDigital.toFloat()).toDouble().round2(),
@@ -75,7 +104,10 @@ class SettingsStore(context: Context) {
 
     fun save(s: Settings) {
         prefs.edit()
-            .putString("postalCode", s.postalCode.uppercase().replace(" ", ""))
+            .putBoolean("onboarded", s.onboarded)
+            .putString("region", s.region.name)
+            .putString("locationLabel", s.locationLabel)
+            .putString("postalCode", Region.normalize(s.postalCode))
             .putFloat("radiusKm", s.radiusKm.toFloat())
             .putInt("intervalSec", s.intervalSec.coerceIn(MIN_INTERVAL, 3600))
             .putFloat("msrpDigital", s.msrpDigital.toFloat())

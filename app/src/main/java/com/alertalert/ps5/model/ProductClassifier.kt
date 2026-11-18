@@ -15,7 +15,7 @@ object ProductClassifier {
     )
     private val conditionWords = listOf(
         "refurb", "open box", "open-box", "pre-owned", "preowned", "renewed", "not included",
-        "console not", "grade a", "grade b", "grade c",
+        "restored", "console not", "grade a", "grade b", "grade c",
     )
     private val excludedWords = Regex("\\b(used|case|fan|bag|shell|mount|grade [abc])\\b")
     private val proWord = Regex("\\bpro\\b")

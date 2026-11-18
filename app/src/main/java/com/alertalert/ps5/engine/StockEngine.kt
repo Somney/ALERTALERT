@@ -21,6 +21,8 @@ class StockEngine(private val now: () -> Long = System::currentTimeMillis) {
 
     private val lastRun = HashMap<String, Long>()
 
+    fun reset() = lastRun.clear()
+
     suspend fun run(sources: List<StockSource>, settings: Settings, previous: Snapshot, force: Boolean): Snapshot =
         coroutineScope {
             val t = now()

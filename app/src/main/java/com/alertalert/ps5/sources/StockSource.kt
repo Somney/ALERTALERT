@@ -2,6 +2,7 @@ package com.alertalert.ps5.sources
 
 import com.alertalert.ps5.data.Settings
 import com.alertalert.ps5.model.Offer
+import com.alertalert.ps5.model.Region
 import com.alertalert.ps5.model.SourceState
 
 class SourceResult(
@@ -17,6 +18,8 @@ interface StockSource {
     val name: String
     /** Lowest time between checks of this source, to avoid hammering it. */
     val minIntervalSec: Int get() = 0
+    /** Countries this source covers; it's only shown and checked there. */
+    val regions: Set<Region> get() = Region.entries.toSet()
 
     suspend fun check(settings: Settings): SourceResult
 }

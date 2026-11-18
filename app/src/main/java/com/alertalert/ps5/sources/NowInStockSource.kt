@@ -8,7 +8,7 @@ import com.alertalert.ps5.net.Fetcher
 import java.net.URLDecoder
 
 /**
- * NowInStock.net's Canadian PS5 tracker. A second opinion that polls retailers from its own
+ * NowInStock.net's PS5 tracker (Canadian or US page). A second opinion that polls retailers from its own
  * servers, so it still works when a retailer blocks your phone. Online (delivery) only.
  */
 class NowInStockSource(private val http: Fetcher) : StockSource {
@@ -17,7 +17,7 @@ class NowInStockSource(private val http: Fetcher) : StockSource {
     override val minIntervalSec = 120
 
     override suspend fun check(settings: Settings): SourceResult {
-        val r = http.get(URL, emptyMap())
+        val r = http.get(settings.region.nowInStockUrl, emptyMap())
         val hasData = r.body.contains("stockStatus")
         BotWall.check(r.code, r.body, hasRealData = hasData)
         val offers = parse(r.body)
@@ -25,7 +25,6 @@ class NowInStockSource(private val http: Fetcher) : StockSource {
     }
 
     companion object {
-        const val URL = "https://www.nowinstock.net/ca/videogaming/consoles/sonyps5/"
 
         private val rowRe = Regex("<tr id=\"tr(\\d+)\"[^>]*>(.*?)</tr>", RegexOption.DOT_MATCHES_ALL)
         private val linkRe = Regex("href=\"([^\"]+)\"[^>]*>([^<]+)</a>")

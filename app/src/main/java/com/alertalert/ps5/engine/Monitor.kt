@@ -47,9 +47,22 @@ object Monitor {
         initialized = true
     }
 
+    /** The sources that cover the user's country. */
     fun sourceList(context: Context): List<StockSource> {
         init(context)
-        return sources
+        val region = SettingsStore(context).load().region
+        return sources.filter { region in it.regions }
+    }
+
+    /** Forget results and alerts from the old location after the user moves. */
+    suspend fun reset(context: Context) {
+        init(context)
+        mutex.withLock {
+            engine.reset()
+            tracker = AlertTracker()
+            _snapshot.value = Snapshot.EMPTY
+            snapshots.save(Snapshot.EMPTY, emptySet())
+        }
     }
 
     suspend fun checkNow(context: Context, force: Boolean = false): Snapshot {
@@ -58,7 +71,9 @@ object Monitor {
             _checking.value = true
             try {
                 val settings = SettingsStore(context).load()
-                val snap = engine.run(sources, settings, _snapshot.value, force)
+                if (!settings.onboarded) return@withLock _snapshot.value
+                val active = sources.filter { settings.region in it.regions }
+                val snap = engine.run(active, settings, _snapshot.value, force)
                 val fresh = tracker.newHits(snap, settings)
                 _snapshot.value = snap
                 snapshots.save(snap, tracker.activeKeys)
