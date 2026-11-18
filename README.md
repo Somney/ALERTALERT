@@ -46,3 +46,18 @@ Default base prices (editable), Nov 2026, plus an allowance (default $75) for of
 ## Build
 
 `./gradlew testDebugUnitTest assembleDebug` (JDK 17+, Android SDK 35).
+
+## Publishing (public download link)
+
+Releases are built, signed and published by `.github/workflows/release.yml`.
+
+One-time setup:
+1. Make the repo public (Settings → General → Danger Zone → Change visibility), or people can't download.
+2. Add 4 secrets under Settings → Secrets and variables → Actions: `RELEASE_KEYSTORE_BASE64`,
+   `RELEASE_KEYSTORE_PASSWORD`, `RELEASE_KEY_ALIAS`, `RELEASE_KEY_PASSWORD`.
+   Keep the keystore and its password safe: every update must be signed with the same key.
+
+Each release: Actions → **Release** → Run workflow → enter a version (e.g. `2.1`).
+The permanent download link for the newest version is:
+
+    https://github.com/Somney/ALERTALERT/releases/latest/download/PS5-Restock.apk

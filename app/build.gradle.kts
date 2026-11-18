@@ -12,13 +12,29 @@ android {
         applicationId = "com.alertalert.ps5"
         minSdk = 26
         targetSdk = 35
-        versionCode = 2
-        versionName = "2.0"
+        // CI sets these from the release tag (v2.1 -> "2.1") and run number.
+        versionCode = (System.getenv("VERSION_CODE") ?: "2").toInt()
+        versionName = System.getenv("VERSION_NAME") ?: "2.0"
+    }
+
+    // Release signing comes from environment variables (set as GitHub Actions secrets), so the
+    // key never lives in the repo. Every release must use the same key or updates won't install.
+    val keystorePath = System.getenv("RELEASE_KEYSTORE")
+    signingConfigs {
+        if (keystorePath != null) {
+            create("release") {
+                storeFile = file(keystorePath)
+                storePassword = System.getenv("RELEASE_KEYSTORE_PASSWORD")
+                keyAlias = System.getenv("RELEASE_KEY_ALIAS")
+                keyPassword = System.getenv("RELEASE_KEY_PASSWORD")
+            }
+        }
     }
 
     buildTypes {
         release {
             isMinifyEnabled = false
+            if (keystorePath != null) signingConfig = signingConfigs.getByName("release")
         }
     }
     compileOptions {
